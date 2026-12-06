@@ -1,0 +1,300 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  RECRUITER
+  VIEWER
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  FREELANCE
+  INTERNSHIP
+}
+
+enum ApplicationStatus {
+  NEW
+  UNDER_REVIEW
+  SHORTLISTED
+  INTERVIEW_SCHEDULED
+  REJECTED
+  HIRED
+  WITHDRAWN
+}
+
+enum EmailConfirmationStatus {
+  NOT_RECEIVED
+  RECEIVED
+  MANUALLY_VERIFIED
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         UserRole @default(RECRUITER)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  sessions      Session[]
+  resetTokens   PasswordResetToken[]
+  statusChanges ApplicationStatusHistory[]
+  notes         CandidateNote[]
+  auditLogs     AuditLog[]
+
+  @@index([role, active])
+}
+
+model Session {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime  @db.Timestamptz(6)
+  revokedAt DateTime? @db.Timestamptz(6)
+  userAgent String?
+  ip        String?
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, revokedAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId])
+}
+
+model Department {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  slug      String   @unique
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  jobs      Job[]
+
+  @@index([active, sortOrder])
+}
+
+model RecruitmentSource {
+  id           String        @id @default(uuid()) @db.Uuid
+  key          String        @unique
+  label        String
+  applications Application[]
+}
+
+model Job {
+  id                      String         @id @default(uuid()) @db.Uuid
+  title                   String
+  slug                    String         @unique
+  departmentId            String?        @db.Uuid
+  department              Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  departmentName          String         @default("")
+  location                String         @default("Remote")
+  employmentType          EmploymentType @default(FULL_TIME)
+  remote                  Boolean        @default(true)
+  status                  JobStatus      @default(DRAFT)
+  salaryRange             String         @default("")
+  tags                    String[]
+  summary                 String         @default("")
+  description             String         @default("")
+  responsibilities        String[]
+  requirements            String[]
+  preferredQualifications String[]
+  experienceLevel         String         @default("")
+  applicationDeadline     DateTime?      @db.Timestamptz(6)
+  publishedAt             DateTime?      @db.Timestamptz(6)
+  closedAt                DateTime?      @db.Timestamptz(6)
+  createdAt               DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime       @updatedAt @db.Timestamptz(6)
+
+  applications Application[]
+  questions    ScreeningQuestion[]
+
+  @@index([status, publishedAt])
+  @@index([departmentName])
+  @@index([remote])
+}
+
+model ScreeningQuestion {
+  id        String   @id @default(uuid()) @db.Uuid
+  jobId     String   @db.Uuid
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  prompt    String
+  required  Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  answers   ScreeningAnswer[]
+
+  @@index([jobId, sortOrder])
+}
+
+model Candidate {
+  id                String    @id @default(uuid()) @db.Uuid
+  email             String
+  emailNormalized   String    @unique
+  name              String
+  firstName         String    @default("")
+  lastName          String    @default("")
+  phone             String    @default("")
+  country           String    @default("")
+  whatsapp          String    @default("")
+  telegram          String    @default("")
+  contactInfo       String    @default("")
+  languages         String[]
+  languageText      String    @default("")
+  workAuthorization String    @default("")
+  archivedAt        DateTime? @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(6)
+
+  applications Application[]
+  resumes      Resume[]
+  consents     ConsentRecord[]
+
+  @@index([name])
+  @@index([country])
+}
+
+model Application {
+  id                      String                  @id @default(uuid()) @db.Uuid
+  reference               String                  @unique
+  candidateId             String                  @db.Uuid
+  candidate               Candidate               @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobId                   String?                 @db.Uuid
+  job                     Job?                    @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  sourceId                String?                 @db.Uuid
+  source                  RecruitmentSource?      @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  status                  ApplicationStatus       @default(NEW)
+  notes                   String                  @default("")
+  emailConfirmationStatus EmailConfirmationStatus @default(NOT_RECEIVED)
+  emailConfirmedAt        DateTime?               @db.Timestamptz(6)
+  idempotencyKey          String?                 @unique
+  ip                      String?
+  userAgent               String?
+  createdAt               DateTime                @default(now()) @db.Timestamptz(6)
+  updatedAt               DateTime                @updatedAt @db.Timestamptz(6)
+
+  resume  Resume?
+  answers ScreeningAnswer[]
+  history ApplicationStatusHistory[]
+  consent ConsentRecord?
+  noteLog CandidateNote[]
+
+  @@index([status, createdAt])
+  @@index([jobId, status])
+  @@index([candidateId, jobId])
+  @@index([emailConfirmationStatus])
+  @@index([createdAt])
+}
+
+model Resume {
+  id            String    @id @default(uuid()) @db.Uuid
+  applicationId String    @unique @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  candidateId   String    @db.Uuid
+  candidate     Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  originalName  String
+  storageKey    String    @unique
+  mimeType      String
+  sizeBytes     Int
+  sha256        String
+  createdAt     DateTime  @default(now()) @db.Timestamptz(6)
+}
+
+model ScreeningAnswer {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationId String            @db.Uuid
+  application   Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  questionId    String            @db.Uuid
+  question      ScreeningQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  value         String
+
+  @@unique([applicationId, questionId])
+}
+
+model ApplicationStatusHistory {
+  id            String             @id @default(uuid()) @db.Uuid
+  applicationId String             @db.Uuid
+  application   Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fromStatus    ApplicationStatus?
+  toStatus      ApplicationStatus
+  changedById   String?            @db.Uuid
+  changedBy     User?              @relation(fields: [changedById], references: [id], onDelete: SetNull)
+  note          String             @default("")
+  createdAt     DateTime           @default(now()) @db.Timestamptz(6)
+
+  @@index([applicationId, createdAt])
+}
+
+model CandidateNote {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  authorId      String?     @db.Uuid
+  author        User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body          String
+  createdAt     DateTime    @default(now()) @db.Timestamptz(6)
+
+  @@index([applicationId, createdAt])
+}
+
+model ConsentRecord {
+  id             String      @id @default(uuid()) @db.Uuid
+  candidateId    String      @db.Uuid
+  candidate      Candidate   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  applicationId  String      @unique @db.Uuid
+  application    Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  policyVersion  String
+  acceptedAt     DateTime    @default(now()) @db.Timestamptz(6)
+  ip             String?
+  userAgent      String?
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  actor      User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@index([action])
+}
+
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+}

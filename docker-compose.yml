@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: astraloom
+      POSTGRES_PASSWORD: astraloom
+      POSTGRES_DB: astraloom
+    ports:
+      - "5433:5432"
+    volumes:
+      - astraloom_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U astraloom -d astraloom"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  astraloom_pg:

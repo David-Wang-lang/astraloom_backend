@@ -1,0 +1,217 @@
+openapi: 3.0.3
+info:
+  title: AstraLoom Careers API
+  version: 0.1.0
+servers:
+  - url: /api
+paths:
+  /health:
+    get:
+      summary: Database health
+      responses:
+        '200':
+          description: Database responded
+  /departments:
+    get:
+      summary: Active departments
+      responses:
+        '200':
+          description: Department list
+  /jobs:
+    get:
+      summary: Published jobs
+      parameters:
+        - in: query
+          name: q
+          schema: { type: string }
+        - in: query
+          name: department
+          schema: { type: string }
+        - in: query
+          name: employmentType
+          schema: { type: string }
+        - in: query
+          name: remote
+          schema: { type: string, enum: ['true', 'false'] }
+      responses:
+        '200':
+          description: Job list
+  /jobs/{slug}:
+    get:
+      summary: One published job
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Job
+        '404':
+          description: Not open
+  /jobs/{id}/apply:
+    post:
+      summary: Apply to a job
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [name, country, workAuthorization, email, phone, languages, consent, resume]
+              properties:
+                name: { type: string }
+                country: { type: string }
+                workAuthorization: { type: string }
+                email: { type: string }
+                phone: { type: string }
+                languages: { type: string }
+                consent: { type: string, enum: ['true'] }
+                resume: { type: string, format: binary }
+                source: { type: string }
+                idempotencyKey: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Application receipt with confirmation links
+        '409':
+          description: Duplicate application
+        '410':
+          description: Role is closed or expired
+  /applications:
+    post:
+      summary: Open application
+      responses:
+        '201':
+          description: Application receipt
+  /talent-network:
+    post:
+      summary: Alias of the open application
+      responses:
+        '201':
+          description: Application receipt
+  /auth/login:
+    post:
+      summary: Admin sign-in
+      responses:
+        '200':
+          description: Token and admin profile
+        '401':
+          description: Invalid credentials
+  /auth/logout:
+    post:
+      summary: Revoke the current session
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Signed out
+  /auth/me:
+    get:
+      summary: Current admin
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Admin profile
+  /admin/stats:
+    get:
+      summary: Dashboard counts
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Counts from the database
+  /admin/jobs:
+    get:
+      summary: All jobs for the dashboard
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Jobs
+    post:
+      summary: Create a job
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Created job
+  /admin/jobs/{id}:
+    patch:
+      summary: Update a job
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated job
+    delete:
+      summary: Delete or close a job
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: closedInstead is true when applicants already exist
+  /admin/applications:
+    get:
+      summary: Search applications
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Page of applications
+  /admin/applications/{id}:
+    get:
+      summary: Application detail and status history
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Application
+    patch:
+      summary: Status, notes, or email confirmation
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated application
+    delete:
+      summary: Delete an application and its resume
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Deleted
+  /admin/applications/{id}/resume:
+    get:
+      summary: Download a resume
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: File download
+        '401':
+          description: Not signed in
+  /admin/users:
+    get:
+      summary: Team members
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Users
+    post:
+      summary: Create a team member
+      security: [{ bearerAuth: [] }]
+      responses:
+        '201':
+          description: Created user
+  /admin/settings:
+    get:
+      summary: Recruitment settings
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Settings
+    patch:
+      summary: Update the recruitment email
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Updated
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
